@@ -1,15 +1,36 @@
-<!-- ... existing ... -->
-  <title>වලව්ව 360° — Sri Lankan Horror Prototype (v9)</title>
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>අභිරහස් වලව්ව 360° — Sri Lankan Horror Prototype (v9)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <style>
-    /* ... existing ... */
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700&display=swap');
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090706;
+      color: #f5f5f4;
+      font-family: 'Noto Sans Sinhala', system-ui, -apple-system, sans-serif;
+    }
+    .sinhala {
+      font-family: 'Noto Sans Sinhala', system-ui, -apple-system, sans-serif;
+    }
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
     .blood-vignette-overlay {
       background:
         radial-gradient(circle at center, transparent 36%, rgba(127, 29, 29, 0.55) 72%, rgba(69, 10, 10, 0.94) 100%);
     }
-
-    /* v9: Safe-area mobile touch controls & trailer mode clean recording helpers */
     .safe-area-pad {
       padding-left: max(0.75rem, env(safe-area-inset-left));
       padding-right: max(0.75rem, env(safe-area-inset-right));
@@ -29,274 +50,597 @@
     }
   </style>
 </head>
-<!-- ... existing ... -->
-          <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-            <button id="btn-spectate-squad" class="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-100 text-xs font-semibold sinhala">
-              Spectate Squad (Mute Mic)
-            </button>
-            <button id="btn-restart-run" class="px-4 py-2.5 rounded-xl bg-red-700 hover:bg-red-600 text-white text-xs font-semibold sinhala">
-              නැවත ආරම්භ කරන්න (Restart)
-            </button>
-          </div>
-        </div>
-      </div>
+<body>
+  <canvas id="game-canvas"></canvas>
 
-      <!-- v9: Demo / Trailer Camera Controls Strip (Screen Record Ready) -->
-      <div id="demo-trailer-bar" class="fixed top-3 left-3 z-40 flex flex-wrap items-center gap-2 rounded-2xl bg-stone-950/90 border border-amber-500/40 px-3 py-2 shadow-xl backdrop-blur-sm">
-        <button id="btn-toggle-demo" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs font-bold sinhala">
-          ▶ Demo / Trailer ආරම්භ කරන්න
+  <!-- Top-left Demo / Trailer Bar -->
+  <div id="demo-trailer-bar" class="fixed top-3 left-3 z-40 flex flex-wrap items-center gap-2 rounded-2xl bg-stone-950/90 border border-amber-500/40 px-3 py-2 shadow-xl backdrop-blur-sm">
+    <button id="btn-toggle-demo" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs font-bold sinhala">
+      ▶ Demo / Trailer ආරම්භ කරන්න
+    </button>
+    <button id="btn-toggle-trailer-hud" class="px-2.5 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-100 text-xs font-semibold sinhala">
+      HUD සඟවන්න (Record)
+    </button>
+    <span id="demo-phase-label" class="text-[11px] text-amber-200 font-semibold sinhala px-1">
+      Demo: Off
+    </span>
+  </div>
+
+  <!-- HUD Sidebar -->
+  <aside id="hud-sidebar" class="fixed top-3 right-3 z-30 w-64 rounded-2xl bg-stone-950/85 border border-stone-700/80 p-3.5 space-y-2.5 backdrop-blur-sm">
+    <div class="flex items-center justify-between">
+      <h1 class="text-sm font-bold text-amber-300 sinhala">අභිරහස් වලව්ව 360°</h1>
+      <span id="squad-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-stone-800 text-stone-200">Squad: 4</span>
+    </div>
+    <div class="space-y-1 text-xs">
+      <div class="flex justify-between">
+        <span class="text-stone-400">EMF Level</span>
+        <span id="emf-value" class="font-bold text-emerald-300">EMF 1</span>
+      </div>
+      <div class="w-full h-2 rounded-full bg-stone-800 overflow-hidden">
+        <div id="emf-bar" class="h-full w-1/5 bg-emerald-400 transition-all duration-150"></div>
+      </div>
+    </div>
+    <div class="space-y-1 text-xs">
+      <div class="flex justify-between">
+        <span class="text-stone-400">Alert / Noise</span>
+        <span id="alert-value" class="font-semibold text-amber-200">0%</span>
+      </div>
+      <div class="w-full h-2 rounded-full bg-stone-800 overflow-hidden">
+        <div id="alert-bar" class="h-full w-0 bg-amber-400 transition-all duration-150"></div>
+      </div>
+    </div>
+    <div id="door-prompt" class="text-[11px] text-stone-300 sinhala">
+      WASD / Joystick: ගමන් · Mouse/Touch Drag: 360° · E: දොර · H: කබඩ් · Q: EMF
+    </div>
+  </aside>
+
+  <!-- Door Status Strip -->
+  <div id="door-status-strip" class="fixed bottom-32 left-1/2 -translate-x-1/2 z-20 flex gap-2 px-3 py-1.5 rounded-full bg-stone-950/80 border border-stone-700/70 text-[11px] text-stone-200"></div>
+
+  <!-- Spectate Banner -->
+  <div id="spectate-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-red-950/90 border border-red-500/60 text-red-100 text-xs sinhala">
+    Spectate Mode — Squad එක නිරීක්ෂණය කරමින් සිටී
+  </div>
+
+  <!-- Death / Game Over Modal -->
+  <div id="death-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 blood-vignette-overlay">
+    <div class="max-w-md w-full rounded-2xl bg-stone-950/95 border border-red-500/50 p-6 text-center space-y-4 shadow-2xl">
+      <h2 class="text-xl font-bold text-red-400 sinhala">ඔබට හාමු අසු වුණා!</h2>
+      <p id="death-reason" class="text-sm text-stone-200 sinhala"></p>
+      <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+        <button id="btn-spectate-squad" class="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-100 text-xs font-semibold sinhala">
+          Spectate Squad (Mute Mic)
         </button>
-        <button id="btn-toggle-trailer-hud" class="px-2.5 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-100 text-xs font-semibold sinhala">
-          HUD සඟවන්න (Record)
+        <button id="btn-restart-run" class="px-4 py-2.5 rounded-xl bg-red-700 hover:bg-red-600 text-white text-xs font-semibold sinhala">
+          නැවත ආරම්භ කරන්න (Restart)
         </button>
-        <span id="demo-phase-label" class="text-[11px] text-amber-200 font-semibold sinhala px-1">
-          Demo: Off
-        </span>
       </div>
+    </div>
+  </div>
 
-      <!-- v9: Mobile Safe-Area Touch Controls (Joystick + Action Buttons) -->
-      <div id="mobile-touch-controls" class="fixed inset-x-0 bottom-0 z-30 safe-area-pad pointer-events-none flex items-end justify-between gap-3">
-        <!-- Left Virtual Joystick -->
-        <div id="touch-joystick" class="touch-joystick-base pointer-events-auto relative w-28 h-28 rounded-full bg-stone-950/75 border border-amber-500/40 flex items-center justify-center shadow-lg">
-          <div id="touch-joystick-knob" class="w-11 h-11 rounded-full bg-amber-500/85 border border-amber-200/70 shadow-md transition-transform duration-75"></div>
-          <span class="sr-only">Move Joystick</span>
-        </div>
+  <!-- Mobile Safe-Area Touch Controls -->
+  <div id="mobile-touch-controls" class="fixed inset-x-0 bottom-0 z-30 safe-area-pad pointer-events-none flex items-end justify-between gap-3">
+    <div id="touch-joystick" class="touch-joystick-base pointer-events-auto relative w-28 h-28 rounded-full bg-stone-950/75 border border-amber-500/40 flex items-center justify-center shadow-lg">
+      <div id="touch-joystick-knob" class="w-11 h-11 rounded-full bg-amber-500/85 border border-amber-200/70 shadow-md transition-transform duration-75"></div>
+      <span class="sr-only">Move Joystick</span>
+    </div>
+    <div class="pointer-events-auto flex flex-wrap justify-end gap-2 max-w-[66vw]">
+      <button id="touch-btn-door" class="px-3 py-2.5 rounded-xl bg-stone-900/90 active:bg-amber-700 border border-amber-500/40 text-amber-100 text-xs font-semibold sinhala">දොර (E)</button>
+      <button id="touch-btn-hide" class="px-3 py-2.5 rounded-xl bg-stone-900/90 active:bg-amber-700 border border-amber-500/40 text-amber-100 text-xs font-semibold sinhala">කබඩ් (H)</button>
+      <button id="touch-btn-emf" class="px-3 py-2.5 rounded-xl bg-stone-900/90 active:bg-red-700 border border-red-500/40 text-red-100 text-xs font-semibold sinhala">EMF (Q)</button>
+      <button id="touch-btn-candle" class="px-3 py-2.5 rounded-xl bg-stone-900/90 active:bg-amber-700 border border-amber-500/40 text-amber-100 text-xs font-semibold sinhala">ඉටිපන්දම</button>
+      <button id="touch-btn-mute" class="px-3 py-2.5 rounded-xl bg-stone-900/90 active:bg-stone-700 border border-stone-600 text-stone-100 text-xs font-semibold sinhala">Mic Mute</button>
+    </div>
+  </div>
 
-        <!-- Right Quick Action Buttons -->
-        <div class="pointer-events-auto flex flex-wrap justify-end gap-2 max-w-[66vw]">
-          <button id="touch-btn-door" class="px-3 py-2.5 rounded-xl bg-stone-900/90 active:bg-amber-700 border border-amber-500/40 text-amber-100 text-xs font-semibold sinhala">
-            දොර (E)
-          </button>
-          <button id="touch-btn-hide" class="px-3 py-2.5 rounded-xl bg-stone-900/90 active:bg-amber-700 border border-amber-500/40 text-amber-100 text-xs font-semibold sinhala">
-            කබඩ් (H)
-          </button>
-          <button id="touch-btn-emf" class="px-3 py-2.5 rounded-xl bg-stone-900/90 active:bg-red-700 border border-red-500/40 text-red-100 text-xs font-semibold sinhala">
-            EMF (Q)
-          </button>
-          <button id="touch-btn-candle" class="px-3 py-2.5 rounded-xl bg-stone-900/90 active:bg-amber-700 border border-amber-500/40 text-amber-100 text-xs font-semibold sinhala">
-            ඉටිපන්දම
-          </button>
-          <button id="touch-btn-mute" class="px-3 py-2.5 rounded-xl bg-stone-900/90 active:bg-stone-700 border border-stone-600 text-stone-100 text-xs font-semibold sinhala">
-            Mic Mute
-          </button>
-        </div>
-      </div>
+  <!-- Toast -->
+  <div id="toast-box" class="hidden fixed bottom-32 right-4 z-50 px-3.5 py-2 rounded-xl bg-stone-900/95 border border-amber-400/50 text-amber-100 text-xs sinhala shadow-lg"></div>
 
-      <!-- Spectate Banner when dead & spectating -->
-<!-- ... existing ... -->
-        deathCause: '',
-        spectating: false,
-        impactFreezeTimer: 0,
-        // v9: Demo / Trailer camera mode & mobile touch joystick vectors
-        demoMode: false,
-        demoElapsed: 0,
-        demoHudHidden: false,
-        demoDoorPreviewDone: false,
-        touchMoveX: 0,
-        touchMoveZ: 0
-      };
-// ... existing ...
-      // v9: Demo / Trailer Camera Mode update (auto-orbit pan, EMF 1->5, door preview, slit-peek scare)
-      function updateDemoTrailerMode(dt) {
-        if (!state.demoMode || !camera || !stalkerMesh) return;
-        state.demoElapsed += dt;
-        const t = state.demoElapsed % 20; // 20s seamless trailer loop
-        const phaseLabel = document.getElementById('demo-phase-label');
+  <script>
+    const state = {
+      paused: false,
+      ended: false,
+      deathCause: '',
+      spectating: false,
+      impactFreezeTimer: 0,
+      inCupboard: false,
+      torchOn: true,
+      candleLit: true,
+      candleRelightsLeft: 1,
+      emfEnabled: true,
+      emfLevel: 1,
+      emfPrevLevel: 1,
+      emfAlarmActive: false,
+      alertLevel: 0,
+      yaw: 0,
+      pitch: 0,
+      keys: {},
+      demoMode: false,
+      demoElapsed: 0,
+      demoHudHidden: false,
+      demoDoorPreviewDone: false,
+      touchMoveX: 0,
+      touchMoveZ: 0
+    };
 
-        // Keep torch active for dramatic lighting during trailer capture
-        state.torchOn = true;
-        if (torchLight) torchLight.intensity = 2.6;
+    let audioCtx = null;
+    function getAudioContext() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
 
-        if (t < 5.0) {
-          // Shot 1: Corridor auto-orbit pan + EMF 1 -> 3 build-up
-          const p = t / 5.0;
-          camera.position.set(Math.sin(p * Math.PI * 1.4) * 1.35, 1.65, -2.5 - p * 8.0);
-          camera.lookAt(0, 1.55, -18.0);
-          stalkerMesh.position.set(0, 0, -24.0);
-          state.emfLevel = p < 0.5 ? 1 : 3;
-          state.emfAlarmActive = false;
-          if (phaseLabel) phaseLabel.textContent = 'Demo: Corridor Pan · EMF 1→3';
-        } else if (t < 10.0) {
-          // Shot 2: Hinged 3D door open/close preview + EMF 4 warning
-          const p = (t - 5.0) / 5.0;
-          camera.position.set(0.4, 1.65, -10.5);
-          camera.lookAt(0, 1.45, -15.5);
-          stalkerMesh.position.set(0, 0, -19.5);
-          state.emfLevel = 4;
-          state.emfAlarmActive = true;
-          if (Array.isArray(doorEntries) && doorEntries.length > 0) {
-            const sampleDoor = doorEntries[0];
-            const swing = Math.sin(p * Math.PI) * 1.25;
-            if (sampleDoor.pivot) sampleDoor.pivot.rotation.y = swing;
-          }
-          if (phaseLabel) phaseLabel.textContent = 'Demo: Door Preview · EMF 4';
-        } else if (t < 15.0) {
-          // Shot 3: EMF 5 siren flash + stalker rush
-          const p = (t - 10.0) / 5.0;
-          const jitterX = (Math.random() - 0.5) * 0.22;
-          const jitterY = (Math.random() - 0.5) * 0.16;
-          camera.position.set(jitterX, 1.65 + jitterY, -13.0 - p * 3.0);
-          camera.lookAt(0, 1.5, -21.0);
-          stalkerMesh.position.set(0, 0, -21.0 + p * 4.2);
-          state.emfLevel = 5;
-          state.emfAlarmActive = true;
-          if (Math.random() < 0.28) playEmfPulse(5, true);
-          if (phaseLabel) phaseLabel.textContent = 'Demo: EMF 5 SIREN FLASH!';
-        } else {
-          // Shot 4: Cupboard slit-peek scare shot of ලේ පෙරාගත්ත පරණ හාමු
-          const p = (t - 15.0) / 5.0;
-          camera.position.set(-0.55, 1.52, -16.8);
-          camera.lookAt(0.15, 1.55, -19.6 - p * 0.4);
-          stalkerMesh.position.set(0.18, 0, -19.4);
-          state.emfLevel = 5;
-          state.emfAlarmActive = true;
-          if (phaseLabel) phaseLabel.textContent = 'Demo: Cupboard Slit-Peek Scare';
+    function playEmfPulse(level, alarm = false) {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = alarm ? 'sawtooth' : 'sine';
+      osc.frequency.value = alarm ? 740 : 180 + level * 95;
+      gain.gain.setValueAtTime(alarm ? 0.08 : 0.03, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (alarm ? 0.22 : 0.1));
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + (alarm ? 0.24 : 0.11));
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast-box');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    // Three.js Scene Setup
+    const canvas = document.getElementById('game-canvas');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x0c0908, 0.055);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 80);
+    camera.position.set(0, 1.65, 2);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    const ambient = new THREE.AmbientLight(0x3a2b25, 0.9);
+    scene.add(ambient);
+
+    const torchLight = new THREE.SpotLight(0xffdfa8, 2.4, 24, Math.PI / 4, 0.55, 1.2);
+    torchLight.position.copy(camera.position);
+    const torchTarget = new THREE.Object3D();
+    scene.add(torchTarget);
+    torchLight.target = torchTarget;
+    scene.add(torchLight);
+
+    // Corridor Floor, Ceiling, Walls
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x241b17, roughness: 0.9 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x33241e, roughness: 0.95 });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 36), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, 0, -14);
+    scene.add(floor);
+
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(8, 36), floorMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(0, 3.6, -14);
+    scene.add(ceiling);
+
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.6, 36), wallMat);
+    leftWall.position.set(-4, 1.8, -14);
+    scene.add(leftWall);
+
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.6, 36), wallMat);
+    rightWall.position.set(4, 1.8, -14);
+    scene.add(rightWall);
+
+    // Cupboard (Hiding spot)
+    const cupboard = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 2.4, 1.0),
+      new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.8 })
+    );
+    cupboard.position.set(-3.1, 1.2, -16.5);
+    scene.add(cupboard);
+
+    // Hinged Doors
+    const doorEntries = [];
+    function createDoor(name, zPos, side) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 1.4, 0, zPos);
+      const leaf = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 2.5, 0.14),
+        new THREE.MeshStandardMaterial({ color: 0x5c3822, roughness: 0.75 })
+      );
+      leaf.position.set(-side * 0.7, 1.25, 0);
+      pivot.add(leaf);
+      scene.add(pivot);
+      doorEntries.push({ name, pivot, open: false, z: zPos });
+    }
+    createDoor('Hall Door', -12, 1);
+    createDoor('Archive Door', -18, -1);
+
+    // Stalker ("හාමු")
+    const stalkerMesh = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.45, 1.9, 12),
+      new THREE.MeshStandardMaterial({ color: 0x1a1414, roughness: 0.7 })
+    );
+    body.position.y = 0.95;
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0x8b1e1e, roughness: 0.5 })
+    );
+    head.position.y = 2.15;
+    stalkerMesh.add(body, head);
+    stalkerMesh.position.set(0, 0, -24);
+    scene.add(stalkerMesh);
+
+    function interactWithNearestDoor(mode = 'toggle') {
+      if (!doorEntries.length) return;
+      let nearest = doorEntries[0];
+      let bestDist = Math.abs(camera.position.z - nearest.z);
+      for (const d of doorEntries) {
+        const dist = Math.abs(camera.position.z - d.z);
+        if (dist < bestDist) {
+          bestDist = dist;
+          nearest = d;
         }
-
-        state.emfPrevLevel = state.emfLevel;
-        renderEmfHud();
       }
-
-      // v9: Bind Demo / Trailer controls & mobile safe-area touch joystick/buttons
-      function bindDemoAndTouchControls() {
-        const demoBtn = document.getElementById('btn-toggle-demo');
-        const hudBtn = document.getElementById('btn-toggle-trailer-hud');
-        const phaseLabel = document.getElementById('demo-phase-label');
-
-        demoBtn?.addEventListener('click', () => {
-          state.demoMode = !state.demoMode;
-          state.demoElapsed = 0;
-          state.paused = false;
-          state.ended = false;
-          if (demoBtn) {
-            demoBtn.textContent = state.demoMode ? '⏹ Demo නවත්වන්න' : '▶ Demo / Trailer ආරම්භ කරන්න';
-          }
-          if (phaseLabel && !state.demoMode) phaseLabel.textContent = 'Demo: Off';
-          if (state.demoMode) {
-            getAudioContext();
-            showToast('Demo / Trailer Mode ආරම්භ වුණා (Screen Record කරන්න).');
-          } else {
-            showToast('Demo Mode නැවැත්තුවා.');
-          }
-        });
-
-        hudBtn?.addEventListener('click', () => {
-          state.demoHudHidden = !state.demoHudHidden;
-          document.body.classList.toggle('trailer-hud-hidden', state.demoHudHidden);
-          if (hudBtn) {
-            hudBtn.textContent = state.demoHudHidden ? 'HUD පෙන්වන්න' : 'HUD සඟවන්න (Record)';
-          }
-        });
-
-        // Virtual Joystick touch handling
-        const joyBase = document.getElementById('touch-joystick');
-        const joyKnob = document.getElementById('touch-joystick-knob');
-        let activeTouchId = null;
-        const maxRadius = 38;
-
-        const resetJoystick = () => {
-          activeTouchId = null;
-          state.touchMoveX = 0;
-          state.touchMoveZ = 0;
-          if (joyKnob) joyKnob.style.transform = 'translate(0px, 0px)';
-        };
-
-        joyBase?.addEventListener('touchstart', (e) => {
-          const touch = e.changedTouches[0];
-          if (!touch) return;
-          activeTouchId = touch.identifier;
-          e.preventDefault();
-        }, { passive: false });
-
-        joyBase?.addEventListener('touchmove', (e) => {
-          if (activeTouchId === null) return;
-          const rect = joyBase.getBoundingClientRect();
-          const cx = rect.left + rect.width / 2;
-          const cy = rect.top + rect.height / 2;
-          for (let i = 0; i < e.changedTouches.length; i++) {
-            const t = e.changedTouches[i];
-            if (t.identifier !== activeTouchId) continue;
-            let dx = t.clientX - cx;
-            let dy = t.clientY - cy;
-            const dist = Math.hypot(dx, dy);
-            if (dist > maxRadius) {
-              dx = (dx / dist) * maxRadius;
-              dy = (dy / dist) * maxRadius;
-            }
-            state.touchMoveX = dx / maxRadius;
-            state.touchMoveZ = dy / maxRadius;
-            if (joyKnob) joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-            e.preventDefault();
-            break;
-          }
-        }, { passive: false });
-
-        joyBase?.addEventListener('touchend', resetJoystick);
-        joyBase?.addEventListener('touchcancel', resetJoystick);
-
-        // Quick Action Buttons
-        document.getElementById('touch-btn-door')?.addEventListener('click', () => {
-          if (typeof interactWithNearestDoor === 'function') interactWithNearestDoor('toggle');
-        });
-        document.getElementById('touch-btn-hide')?.addEventListener('click', () => {
-          state.inCupboard = !state.inCupboard;
-          showToast(state.inCupboard ? 'කබඩ් එක ඇතුළේ සැඟවුණා.' : 'කබඩ් එකෙන් එළියට ආවා.');
-        });
-        document.getElementById('touch-btn-emf')?.addEventListener('click', () => {
-          state.emfEnabled = !state.emfEnabled;
-          renderEmfHud();
-          showToast(state.emfEnabled ? 'EMF Meter ON (Q)' : 'EMF Meter OFF');
-        });
-        document.getElementById('touch-btn-candle')?.addEventListener('click', () => {
-          if (state.candleRelightsLeft > 0 && !state.candleLit) {
-            state.candleLit = true;
-            state.candleRelightsLeft -= 1;
-            showToast('ඉටිපන්දම නැවත දැල්වුණා (Relight 1/1).');
-          } else {
-            state.torchOn = !state.torchOn;
-            showToast(state.torchOn ? 'Torch ON' : 'Torch OFF');
-          }
-        });
-        document.getElementById('touch-btn-mute')?.addEventListener('click', (e) => {
-          if (typeof localStream !== 'undefined' && localStream) {
-            const tracks = localStream.getAudioTracks();
-            const nextEnabled = tracks.length ? !tracks[0].enabled : false;
-            tracks.forEach((t) => { t.enabled = nextEnabled; });
-            e.currentTarget.textContent = nextEnabled ? 'Mic ON' : 'Mic Mute';
-            showToast(nextEnabled ? 'Mic ON' : 'Mic Muted');
-          }
-        });
-      }
-// ... existing ...
-      function animate(now) {
-        const dt = Math.min(0.05, ((now || performance.now()) - (lastFrame || (now || performance.now()))) / 1000);
-        lastFrame = now || performance.now();
-        if (state.demoMode) {
-          updateDemoTrailerMode(dt);
-        } else if (state.impactFreezeTimer > 0) {
-          state.impactFreezeTimer -= dt;
-        } else if (!state.paused && !state.ended) {
-          updateWalkthroughMovement(dt);
-          updateTargetedDoorPrompt();
-          sampleNoiseLevel(dt);
-          updateStalkerAndAudioReactions(dt);
-          updateEmfMeter(dt);
-          if (camera && stalkerMesh && !state.inCupboard && camera.position.distanceTo(stalkerMesh.position) < 1.55) {
-            const cause = state.emfAlarmActive
-              ? 'EMF 5 Panic Alarm අතරතුර ශබ්දය හෙළි වීම.'
-              : state.alertLevel >= 65
-                ? 'Voice / Door Noise නිසා හාමුට අහු වීම.'
-                : 'අඳුරු sector එකේදී හාමු සමඟ ගැටීම.';
-            triggerDeathSequence(cause);
-          }
-        }
-        // ... existing render & HUD updates ...
-        requestAnimationFrame(animate);
-      }
-// ... existing ...
+      nearest.open = mode === 'toggle' ? !nearest.open : Boolean(mode);
+      nearest.pivot.rotation.y = nearest.open ? 1.2 : 0;
+      state.alertLevel = Math.min(100, state.alertLevel + 14);
       renderDoorStatusStrip();
+      showToast(`${nearest.name}: ${nearest.open ? 'විවෘතයි' : 'වසා ඇත'}`);
+    }
+
+    function renderDoorStatusStrip() {
+      const strip = document.getElementById('door-status-strip');
+      if (!strip) return;
+      strip.innerHTML = doorEntries
+        .map((d) => `<span class="px-2 py-0.5 rounded bg-stone-800">${d.name}: <b>${d.open ? 'OPEN' : 'LOCKED/CLOSED'}</b></span>`)
+        .join('');
+    }
+
+    function renderEmfHud() {
+      const val = document.getElementById('emf-value');
+      const bar = document.getElementById('emf-bar');
+      if (!val || !bar) return;
+      const lvl = state.emfEnabled ? state.emfLevel : 0;
+      val.textContent = state.emfEnabled ? `EMF ${lvl}` : 'EMF OFF';
+      bar.style.width = `${(lvl / 5) * 100}%`;
+      bar.className = `h-full transition-all duration-150 ${
+        lvl >= 4 ? 'bg-red-500' : lvl === 3 ? 'bg-amber-400' : 'bg-emerald-400'
+      }`;
+    }
+
+    function updateTargetedDoorPrompt() {
+      const el = document.getElementById('door-prompt');
+      if (!el) return;
+      el.textContent = state.inCupboard
+        ? 'කබඩ් එක ඇතුළේ (H: එළියට එන්න)'
+        : 'WASD / Joystick: ගමන් · Drag: 360° · E: දොර · H: කබඩ් · Q: EMF';
+    }
+
+    function updateWalkthroughMovement(dt) {
+      const speed = 3.2;
+      let moveX = state.touchMoveX;
+      let moveZ = state.touchMoveZ;
+      if (state.keys['KeyA'] || state.keys['ArrowLeft']) moveX -= 1;
+      if (state.keys['KeyD'] || state.keys['ArrowRight']) moveX += 1;
+      if (state.keys['KeyW'] || state.keys['ArrowUp']) moveZ -= 1;
+      if (state.keys['KeyS'] || state.keys['ArrowDown']) moveZ += 1;
+
+      if (!state.inCupboard && (moveX || moveZ)) {
+        const forwardX = -Math.sin(state.yaw);
+        const forwardZ = -Math.cos(state.yaw);
+        const rightX = Math.cos(state.yaw);
+        const rightZ = -Math.sin(state.yaw);
+
+        const nextX = camera.position.x + (rightX * moveX - forwardZ * moveZ) * speed * dt;
+        const nextZ = camera.position.z + (rightZ * moveX + forwardX * moveZ) * speed * dt;
+        camera.position.x = Math.max(-3.2, Math.min(3.2, nextX));
+        camera.position.z = Math.max(-23, Math.min(8, nextZ));
+      } else if (state.inCupboard) {
+        camera.position.lerp(new THREE.Vector3(-2.85, 1.52, -16.5), Math.min(1, dt * 8));
+      }
+    }
+
+    function sampleNoiseLevel(dt) {
+      const moving = Math.abs(state.touchMoveX) > 0.15 || Math.abs(state.touchMoveZ) > 0.15 ||
+        state.keys['KeyW'] || state.keys['KeyA'] || state.keys['KeyS'] || state.keys['KeyD'];
+      const target = state.inCupboard ? 5 : moving ? 42 : 12;
+      state.alertLevel += (target - state.alertLevel) * Math.min(1, dt * 2.5);
+      const alertVal = document.getElementById('alert-value');
+      const alertBar = document.getElementById('alert-bar');
+      if (alertVal) alertVal.textContent = `${Math.round(state.alertLevel)}%`;
+      if (alertBar) alertBar.style.width = `${Math.min(100, state.alertLevel)}%`;
+    }
+
+    function updateStalkerAndAudioReactions(dt) {
+      const dist = camera.position.distanceTo(stalkerMesh.position);
+      const chaseSpeed = state.alertLevel > 40 ? 1.85 : 0.75;
+      const dir = new THREE.Vector3().subVectors(camera.position, stalkerMesh.position);
+      dir.y = 0;
+      if (dir.length() > 0.1) {
+        dir.normalize();
+        stalkerMesh.position.addScaledVector(dir, chaseSpeed * dt);
+        stalkerMesh.lookAt(camera.position.x, stalkerMesh.position.y, camera.position.z);
+      }
+      state.emfAlarmActive = dist < 6.5;
+      if (state.emfAlarmActive && Math.random() < 0.08) playEmfPulse(5, true);
+    }
+
+    function updateEmfMeter() {
+      const dist = camera.position.distanceTo(stalkerMesh.position);
+      const nextLevel = dist < 5 ? 5 : dist < 9 ? 4 : dist < 14 ? 3 : dist < 20 ? 2 : 1;
+      if (nextLevel !== state.emfLevel) {
+        state.emfLevel = nextLevel;
+        if (state.emfEnabled) playEmfPulse(nextLevel, nextLevel >= 4);
+      }
+      state.emfPrevLevel = state.emfLevel;
       renderEmfHud();
-      bindAudioSafetyAndDeathControls();
-      bindDemoAndTouchControls();
-      setSquadMode(4);
-<!-- ... existing ... -->
+    }
+
+    function triggerDeathSequence(cause) {
+      state.ended = true;
+      state.deathCause = cause;
+      document.getElementById('death-reason').textContent = cause;
+      document.getElementById('death-modal').classList.remove('hidden');
+      playEmfPulse(5, true);
+    }
+
+    function setSquadMode(count) {
+      const badge = document.getElementById('squad-badge');
+      if (badge) badge.textContent = `Squad: ${count}`;
+    }
+
+    function bindAudioSafetyAndDeathControls() {
+      document.getElementById('btn-restart-run')?.addEventListener('click', () => {
+        state.ended = false;
+        state.paused = false;
+        state.spectating = false;
+        state.inCupboard = false;
+        state.alertLevel = 0;
+        camera.position.set(0, 1.65, 2);
+        stalkerMesh.position.set(0, 0, -24);
+        document.getElementById('death-modal').classList.add('hidden');
+        document.getElementById('spectate-banner').classList.add('hidden');
+        showToast('නැවත ආරම්භ වුණා.');
+      });
+
+      document.getElementById('btn-spectate-squad')?.addEventListener('click', () => {
+        state.spectating = true;
+        document.getElementById('death-modal').classList.add('hidden');
+        document.getElementById('spectate-banner').classList.remove('hidden');
+        showToast('Spectate mode activated.');
+      });
+    }
+
+    function updateDemoTrailerMode(dt) {
+      if (!state.demoMode || !camera || !stalkerMesh) return;
+      state.demoElapsed += dt;
+      const t = state.demoElapsed % 20;
+      const phaseLabel = document.getElementById('demo-phase-label');
+
+      state.torchOn = true;
+      if (torchLight) torchLight.intensity = 2.6;
+
+      if (t < 5.0) {
+        const p = t / 5.0;
+        camera.position.set(Math.sin(p * Math.PI * 1.4) * 1.35, 1.65, -2.5 - p * 8.0);
+        camera.lookAt(0, 1.55, -18.0);
+        stalkerMesh.position.set(0, 0, -24.0);
+        state.emfLevel = p < 0.5 ? 1 : 3;
+        state.emfAlarmActive = false;
+        if (phaseLabel) phaseLabel.textContent = 'Demo: Corridor Pan · EMF 1→3';
+      } else if (t < 10.0) {
+        const p = (t - 5.0) / 5.0;
+        camera.position.set(0.4, 1.65, -10.5);
+        camera.lookAt(0, 1.45, -15.5);
+        stalkerMesh.position.set(0, 0, -19.5);
+        state.emfLevel = 4;
+        state.emfAlarmActive = true;
+        if (doorEntries[0]?.pivot) doorEntries[0].pivot.rotation.y = Math.sin(p * Math.PI) * 1.25;
+        if (phaseLabel) phaseLabel.textContent = 'Demo: Door Preview · EMF 4';
+      } else if (t < 15.0) {
+        const p = (t - 10.0) / 5.0;
+        camera.position.set((Math.random() - 0.5) * 0.22, 1.65 + (Math.random() - 0.5) * 0.16, -13.0 - p * 3.0);
+        camera.lookAt(0, 1.5, -21.0);
+        stalkerMesh.position.set(0, 0, -21.0 + p * 4.2);
+        state.emfLevel = 5;
+        state.emfAlarmActive = true;
+        if (Math.random() < 0.28) playEmfPulse(5, true);
+        if (phaseLabel) phaseLabel.textContent = 'Demo: EMF 5 SIREN FLASH!';
+      } else {
+        const p = (t - 15.0) / 5.0;
+        camera.position.set(-0.55, 1.52, -16.8);
+        camera.lookAt(0.15, 1.55, -19.6 - p * 0.4);
+        stalkerMesh.position.set(0.18, 0, -19.4);
+        state.emfLevel = 5;
+        state.emfAlarmActive = true;
+        if (phaseLabel) phaseLabel.textContent = 'Demo: Cupboard Slit-Peek Scare';
+      }
+      state.emfPrevLevel = state.emfLevel;
+      renderEmfHud();
+    }
+
+    function bindDemoAndTouchControls() {
+      const demoBtn = document.getElementById('btn-toggle-demo');
+      const hudBtn = document.getElementById('btn-toggle-trailer-hud');
+      const phaseLabel = document.getElementById('demo-phase-label');
+
+      demoBtn?.addEventListener('click', () => {
+        state.demoMode = !state.demoMode;
+        state.demoElapsed = 0;
+        state.paused = false;
+        state.ended = false;
+        if (demoBtn) {
+          demoBtn.textContent = state.demoMode ? '⏹ Demo නවත්වන්න' : '▶ Demo / Trailer ආරම්භ කරන්න';
+        }
+        if (phaseLabel && !state.demoMode) phaseLabel.textContent = 'Demo: Off';
+        if (state.demoMode) {
+          getAudioContext();
+          showToast('Demo / Trailer Mode ආරම්භ වුණා (Screen Record කරන්න).');
+        } else {
+          showToast('Demo Mode නැවැත්තුවා.');
+        }
+      });
+
+      hudBtn?.addEventListener('click', () => {
+        state.demoHudHidden = !state.demoHudHidden;
+        document.body.classList.toggle('trailer-hud-hidden', state.demoHudHidden);
+        if (hudBtn) {
+          hudBtn.textContent = state.demoHudHidden ? 'HUD පෙන්වන්න' : 'HUD සඟවන්න (Record)';
+        }
+      });
+
+      const joyBase = document.getElementById('touch-joystick');
+      const joyKnob = document.getElementById('touch-joystick-knob');
+      let activeTouchId = null;
+      const maxRadius = 38;
+
+      const resetJoystick = () => {
+        activeTouchId = null;
+        state.touchMoveX = 0;
+        state.touchMoveZ = 0;
+        if (joyKnob) joyKnob.style.transform = 'translate(0px, 0px)';
+      };
+
+      joyBase?.addEventListener('touchstart', (e) => {
+        const touch = e.changedTouches[0];
+        if (!touch) return;
+        activeTouchId = touch.identifier;
+        e.preventDefault();
+      }, { passive: false });
+
+      joyBase?.addEventListener('touchmove', (e) => {
+        if (activeTouchId === null) return;
+        const rect = joyBase.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier !== activeTouchId) continue;
+          let dx = t.clientX - cx;
+          let dy = t.clientY - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > maxRadius) {
+            dx = (dx / dist) * maxRadius;
+            dy = (dy / dist) * maxRadius;
+          }
+          state.touchMoveX = dx / maxRadius;
+          state.touchMoveZ = dy / maxRadius;
+          if (joyKnob) joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+          e.preventDefault();
+          break;
+        }
+      }, { passive: false });
+
+      joyBase?.addEventListener('touchend', resetJoystick);
+      joyBase?.addEventListener('touchcancel', resetJoystick);
+
+      document.getElementById('touch-btn-door')?.addEventListener('click', () => interactWithNearestDoor('toggle'));
+      document.getElementById('touch-btn-hide')?.addEventListener('click', () => {
+        state.inCupboard = !state.inCupboard;
+        showToast(state.inCupboard ? 'කබඩ් එක ඇතුළේ සැඟවුණා.' : 'කබඩ් එකෙන් එළියට ආවා.');
+      });
+      document.getElementById('touch-btn-emf')?.addEventListener('click', () => {
+        state.emfEnabled = !state.emfEnabled;
+        renderEmfHud();
+        showToast(state.emfEnabled ? 'EMF Meter ON (Q)' : 'EMF Meter OFF');
+      });
+      document.getElementById('touch-btn-candle')?.addEventListener('click', () => {
+        if (state.candleRelightsLeft > 0 && !state.candleLit) {
+          state.candleLit = true;
+          state.candleRelightsLeft -= 1;
+          showToast('ඉටිපන්දම නැවත දැල්වුණා (Relight 1/1).');
+        } else {
+          state.torchOn = !state.torchOn;
+          showToast(state.torchOn ? 'Torch ON' : 'Torch OFF');
+        }
+      });
+      document.getElementById('touch-btn-mute')?.addEventListener('click', (e) => {
+        e.currentTarget.textContent = e.currentTarget.textContent === 'Mic Mute' ? 'Mic ON' : 'Mic Mute';
+        showToast(e.currentTarget.textContent);
+      });
+    }
+
+    // 360° Drag Look & Keyboard Shortcuts
+    let dragging = false, lastX = 0, lastY = 0;
+    canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; getAudioContext(); });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging || state.demoMode) return;
+      state.yaw -= (e.clientX - lastX) * 0.005;
+      state.pitch = Math.max(-1.1, Math.min(1.1, state.pitch - (e.clientY - lastY) * 0.005));
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('keydown', (e) => {
+      state.keys[e.code] = true;
+      if (e.code === 'KeyE') interactWithNearestDoor('toggle');
+      if (e.code === 'KeyH') { state.inCupboard = !state.inCupboard; showToast(state.inCupboard ? 'කබඩ් එක ඇතුළේ.' : 'එළියට ආවා.'); }
+      if (e.code === 'KeyQ') { state.emfEnabled = !state.emfEnabled; renderEmfHud(); }
+    });
+    window.addEventListener('keyup', (e) => { state.keys[e.code] = false; });
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastFrame = performance.now();
+    function animate(now) {
+      const dt = Math.min(0.05, ((now || performance.now()) - lastFrame) / 1000);
+      lastFrame = now || performance.now();
+
+      if (state.demoMode) {
+        updateDemoTrailerMode(dt);
+      } else if (state.impactFreezeTimer > 0) {
+        state.impactFreezeTimer -= dt;
+      } else if (!state.paused && !state.ended) {
+        updateWalkthroughMovement(dt);
+        updateTargetedDoorPrompt();
+        sampleNoiseLevel(dt);
+        updateStalkerAndAudioReactions(dt);
+        updateEmfMeter(dt);
+        const euler = new THREE.Euler(state.pitch, state.yaw, 0, 'YXZ');
+        camera.quaternion.setFromEuler(euler);
+
+        if (camera && stalkerMesh && !state.inCupboard && camera.position.distanceTo(stalkerMesh.position) < 1.55) {
+          const cause = state.emfAlarmActive
+            ? 'EMF 5 Panic Alarm අතරතුර ශබ්දය හෙළි වීම.'
+            : state.alertLevel >= 65
+              ? 'Voice / Door Noise නිසා හාමුට අහු වීම.'
+              : 'අඳුරු sector එකේදී හාමු සමඟ ගැටීම.';
+          triggerDeathSequence(cause);
+        }
+      }
+
+      torchLight.intensity = state.torchOn ? 2.4 : 0.1;
+      torchLight.position.copy(camera.position);
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      torchTarget.position.copy(camera.position).addScaledVector(forward, 10);
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+
+    renderDoorStatusStrip();
+    renderEmfHud();
+    bindAudioSafetyAndDeathControls();
+    bindDemoAndTouchControls();
+    setSquadMode(4);
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
